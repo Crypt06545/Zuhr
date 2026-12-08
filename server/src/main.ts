@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
+import type { RequestHandler } from 'express';
 
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -14,8 +15,12 @@ import morgan from 'morgan';
 import { AppModule } from './app.module.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
-import { setupSwagger } from './common/swagger/swagger.config.js';
 import { setupBullBoard } from './queue/bull-board.js';
+
+// helmet-এর টাইপ বিল্ড টুলভেদে কলযোগ্য হিসেবে ধরা পড়ে না, তাই স্পষ্ট টাইপ দেওয়া হলো
+const applyHelmet = helmet as unknown as (
+  options?: Record<string, unknown>,
+) => RequestHandler;
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -28,7 +33,7 @@ async function bootstrap() {
 
   // Security headers
   app.use(
-    helmet({
+    applyHelmet({
       crossOriginResourcePolicy: false,
     }),
   );
@@ -75,11 +80,6 @@ async function bootstrap() {
   // Global error response
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  // Swagger documentation
-  if (process.env.NODE_ENV !== 'production') {
-    setupSwagger(app);
-  }
-
   // Bull Board Dashboard — শুধু non-production এ, queue job দেখতে
   if (process.env.NODE_ENV !== 'production') {
     const emailQueue = app.get<Queue>(getQueueToken('email-queue'));
@@ -99,7 +99,6 @@ async function bootstrap() {
 
   console.log(`🚀 Server running on port ${port} (${mode})`);
   console.log(`🔗 API base: http://localhost:${port}/api/v1`);
-  console.log(`📄 API docs: http://localhost:${port}/api/docs`);
 
   if (process.env.NODE_ENV !== 'production') {
     console.log(`📊 Queue dashboard: http://localhost:${port}/admin/queues`);
