@@ -1,4 +1,4 @@
-import type { Order, OrderStatus, PaymentStatus } from "@/lib/mock-dashboard";
+import type { Order, OrderStatus, PaymentStatus } from "@/lib/order-types";
 
 export type SortKey = "newest" | "oldest" | "amount_desc" | "amount_asc";
 

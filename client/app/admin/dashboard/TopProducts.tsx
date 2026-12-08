@@ -6,7 +6,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/format";
-import type { Order } from "@/lib/mock-dashboard";
+import type { Order } from "@/lib/order-types";
 
 export const TopProducts = ({ orders }: { orders: Order[] }) => {
   const totals = new Map<string, { count: number; revenue: number }>();

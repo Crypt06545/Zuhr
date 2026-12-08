@@ -5,7 +5,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import type { Order, OrderStatus } from "@/lib/mock-dashboard";
+import type { Order, OrderStatus } from "@/lib/order-types";
 import { STATUS_META } from "./OrderStatusBadge";
 
 const STATUSES = Object.keys(STATUS_META) as OrderStatus[];

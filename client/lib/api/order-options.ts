@@ -1,4 +1,4 @@
-import type { PaymentMethod, PaymentStatus } from "@/lib/mock-dashboard";
+import type { PaymentMethod, PaymentStatus } from "@/lib/order-types";
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   cod: "Cash on delivery",

@@ -49,13 +49,19 @@ const CHANNELS: Channel[] = [
     title: "WhatsApp Support",
     description:
       "Fastest response for urgent order updates or product inquiries.",
-    action: { label: "+880 1XXX-XXXXXX", href: "https://wa.me/8801XXXXXXXXX" },
+    action: {
+      label: "+880 1928-023181",
+      href: "https://wa.me/8801928023181",
+    },
   },
   {
     icon: Mail,
     title: "Email Direct",
     description: "For corporate inquiries, bulk ordering, or general support.",
-    action: { label: "support@zuhrbd.com", href: "mailto:support@zuhrbd.com" },
+    action: {
+      label: "supportzuhrbd@gmail.com",
+      href: "supportzuhrbd@gmail.com",
+    },
   },
   {
     icon: MapPin,

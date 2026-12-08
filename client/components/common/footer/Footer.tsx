@@ -197,7 +197,7 @@ const Footer = () => {
                   className="mt-0.5 shrink-0 text-primary"
                   aria-hidden="true"
                 />
-                <span>123 Gulshan Avenue, Dhaka 1212</span>
+                <span>Puran Bogura, Bogura 5800</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone
@@ -207,10 +207,10 @@ const Footer = () => {
                   aria-hidden="true"
                 />
                 <a
-                  href="tel:+8801700000000"
+                  href="tel:+8801928023181"
                   className="transition-colors hover:text-primary"
                 >
-                  +880 1700-000000
+                  +880 1928-023181
                 </a>
               </li>
               <li className="flex items-center gap-2.5">
@@ -221,10 +221,10 @@ const Footer = () => {
                   aria-hidden="true"
                 />
                 <a
-                  href="mailto:support@example.com"
+                  href="mailto:supportzuhrbd@gmail.com"
                   className="truncate transition-colors hover:text-primary"
                 >
-                  support@example.com
+                  supportzuhrbd@gmail.com
                 </a>
               </li>
             </ul>

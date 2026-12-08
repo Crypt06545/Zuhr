@@ -104,7 +104,7 @@ const FAQS: Faq[] = [
         <strong className="text-foreground">2 hours</strong> of placing it,
         provided it hasn&apos;t been dispatched yet. Contact us immediately at{" "}
         <a
-          href="https://wa.me/8801XXXXXXXXX"
+          href="https://wa.me/8801928023181"
           target="_blank"
           rel="noopener noreferrer"
           className="font-medium text-primary underline-offset-2 hover:underline"
@@ -639,7 +639,7 @@ const FaqPage = () => {
             </Link>
 
             <a
-              href="https://wa.me/8801XXXXXXXXX"
+              href="https://wa.me/8801928023181"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-border bg-background px-6 text-[12px] font-semibold uppercase tracking-[0.16em] text-foreground transition-colors hover:border-primary hover:text-primary"
