@@ -18,7 +18,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { Throttle } from '@nestjs/throttler';
+import { Throttle } from '../guards/throttle.decorator.js';
 
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAccessGuard } from '../auth/guards/jwt-access.guard.js';

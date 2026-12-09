@@ -2,7 +2,6 @@
 
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 
@@ -23,9 +22,8 @@ import { AppThrottlerGuard } from './guards/app-throttler.guard.js';
 
 @Module({
   imports: [
-    // Rate limit: sob endpoint e minute e 100 request (ttl millisecond e).
+    // Rate limit er default (minute e 100 request) AppThrottlerGuard e ache.
     // Sensitive endpoint e controller theke @Throttle() diye aro kora hoy.
-    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 100 }]),
     MongoDbModule,
     RedisModule,
     UsersModule,
