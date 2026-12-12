@@ -36,8 +36,6 @@ import {
   REFRESH_TOKEN_TTL_MS,
   TRUSTED_DEVICE_TTL_MS,
 } from '../constants/auth.constants.js';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
 
 // ─── Login Result Types ───
 
@@ -71,7 +69,6 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly mailerService: MailerService,
     private readonly twoFactorService: TwoFactorService,
-    @InjectQueue('email-queue') private readonly emailQueue: Queue,
   ) {}
 
   // ─── Register ───
@@ -94,16 +91,11 @@ export class AuthService {
 
     const verificationLink = `${process.env.FRONTEND_URL}/verify-email?token=${verificationToken}`;
 
-    await this.emailQueue.add(
-      'send-verification',
-      { email: user.email, link: verificationLink },
-      {
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 5000 },
-        removeOnComplete: true,
-        removeOnFail: false,
-      },
-    );
+    // await নেই: ইমেইল background-এ যায়, response আটকায় না।
+    // fail করলে MailerService নিজেই log করে, তাই এখানে শুধু crash ঠেকাই।
+    void this.mailerService
+      .sendVerificationEmail(user.email, verificationLink)
+      .catch(() => undefined);
 
     return {
       message:
@@ -545,16 +537,9 @@ export class AuthService {
       return genericResponse;
     }
 
-    await this.emailQueue.add(
-      'send-otp',
-      { email: dto.email, otp },
-      {
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 5000 },
-        removeOnComplete: true,
-        removeOnFail: false,
-      },
-    );
+    // await নেই: ইমেইল background-এ যায়, তাই response-এর সময় দেখে
+    // অ্যাকাউন্ট আছে কিনা বোঝা যায় না। fail করলে MailerService নিজেই log করে।
+    void this.mailerService.sendOtpEmail(dto.email, otp).catch(() => undefined);
 
     return genericResponse;
   }

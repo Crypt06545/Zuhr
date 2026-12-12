@@ -9,7 +9,6 @@ import './redis/redis.js';
 import { MongoDbModule } from './database/mongodb.js';
 import { UsersModule } from './users/users.module.js';
 import { AuthModule } from './auth/auth.module.js';
-import { QueueModule } from './queue/queue.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { CloudinaryModule } from './common/cloudinary/cloudinary.module.js';
 import { ProductsModule } from './products/products.module.js';
@@ -28,7 +27,6 @@ import { AppThrottlerGuard } from './guards/app-throttler.guard.js';
     RedisModule,
     UsersModule,
     AuthModule,
-    QueueModule,
     CategoriesModule,
     CloudinaryModule,
     ProductsModule,
