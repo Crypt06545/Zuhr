@@ -39,21 +39,29 @@ export const PaginationBar = ({
     count === 0
       ? "No results"
       : total !== undefined
-        ? `${start}-${start + count - 1} of ${total}`
+        ? `${start}–${start + count - 1} of ${total}`
         : `Page ${page} · ${count} items`;
 
   return (
     <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-muted-foreground">{summary}</p>
+      {/* Summary — mobile-এ center, sm+ এ left */}
+      <p className="text-center text-sm text-muted-foreground sm:text-left">
+        {summary}
+      </p>
 
-      <div className="flex items-center justify-between gap-4 sm:justify-end">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Rows</span>
+      {/* Controls */}
+      <div className="flex items-center justify-between gap-2 sm:justify-end sm:gap-4">
+        {/* Rows per page */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <span className="text-xs text-muted-foreground sm:text-sm">Rows</span>
           <Select
             value={String(limit)}
             onValueChange={(value) => value && onLimitChange(Number(value))}
           >
-            <SelectTrigger className="h-8 w-[72px]">
+            <SelectTrigger
+              className="h-8 w-[62px] sm:w-[72px]"
+              aria-label="Rows per page"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -66,29 +74,42 @@ export const PaginationBar = ({
           </Select>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Prev / Page / Next */}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={onPrev}
             disabled={!hasPrev}
+            aria-label="Previous page"
+            className="h-8 px-2 sm:px-3"
           >
-            <ChevronLeft className="mr-1 h-4 w-4" />
-            Previous
+            <ChevronLeft className="h-4 w-4 sm:mr-1" />
+            <span className="hidden whitespace-nowrap sm:inline">Previous</span>
           </Button>
-          <span className="min-w-12 text-center text-sm font-medium">
-            Page {page}
+
+          <span
+            className="min-w-7 text-center text-sm font-medium sm:min-w-12"
+            aria-live="polite"
+          >
+            <span className="sm:hidden">{page}</span>
+            <span className="hidden whitespace-nowrap sm:inline">
+              Page {page}
+            </span>
           </span>
+
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={onNext}
             disabled={!hasNext}
+            aria-label="Next page"
+            className="h-8 px-2 sm:px-3"
           >
-            Next
-            <ChevronRight className="ml-1 h-4 w-4" />
+            <span className="hidden whitespace-nowrap sm:inline">Next</span>
+            <ChevronRight className="h-4 w-4 sm:ml-1" />
           </Button>
         </div>
       </div>

@@ -24,7 +24,7 @@ import {
 } from "@/store/cart-store";
 
 /* ============================================================
-   TYPES (match the product returned by GET /products/:slug)
+   TYPES
    ============================================================ */
 
 export interface ProductDetailVariant {
@@ -65,7 +65,6 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
   const { variants, images } = product;
 
   const [imageIndex, setImageIndex] = useState(0);
-  // প্রোডাক্ট কার্ডের মতো একই ডিফল্ট variant, তাই দুই জায়গা থেকে যোগ করলে একই লাইনে মেলে
   const [variantId, setVariantId] = useState(
     () => pickDefaultVariant(variants)?._id,
   );
@@ -73,7 +72,6 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
 
   const variant = variants.find((v) => v._id === variantId) ?? variants[0];
 
-  // এই variant cart-এ এখন কতটা আছে (cart card ও এই পেজ একই store ব্যবহার করে)
   const inCart = useCartStore(
     (state) =>
       state.items.find(
@@ -129,7 +127,6 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
       ? `Only ${variant.stock} left`
       : "In stock";
 
-  // আর কতটা cart-এ যোগ করা যায়: স্টক ও প্রতি আইটেমের সীমার মধ্যে, cart-এ যা আছে তা বাদ দিয়ে
   const limit = Math.min(variant.stock, MAX_QTY_PER_ITEM);
   const remaining = Math.max(0, limit - inCart);
   const canAdd = !outOfStock && remaining > 0;
@@ -144,8 +141,6 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
   const total = variant.price * qty;
   const option = [variant.size, variant.color].filter(Boolean).join(" / ");
 
-  // দুই বাটনই এই একই কাজ করে: নির্বাচিত variant ও পরিমাণ cart store-এ যোগ
-  // (product card-এর "Add to Cart"-এর মতোই; আসল দাম ও স্টক checkout-এ সার্ভার যাচাই করে)
   const addSelectedToCart = () =>
     useCartStore.getState().addItem(
       {
@@ -164,11 +159,8 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
 
   const handleAddToCart = () => {
     if (!canAdd) return;
-
     const { quantity: nowInCart } = addSelectedToCart();
-
     setQuantity(1);
-    // একই id: বারবার চাপলে বার্তা জমে না, আগেরটাই নতুন সংখ্যায় বদলায়
     toast.success("Added to cart", {
       id: "cart-feedback",
       description: `${product.name} · ${option} (${nowInCart} in cart)`,
@@ -177,7 +169,6 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
 
   const handleBuyNow = () => {
     if (!canAdd) return;
-
     addSelectedToCart();
     router.push(CHECKOUT_HREF);
   };
@@ -218,7 +209,6 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
       <div className="grid gap-8 lg:grid-cols-[440px_minmax(0,1fr)] lg:gap-12 xl:grid-cols-[500px_minmax(0,1fr)]">
         {/* ---------- Gallery ---------- */}
         <div className="mx-auto w-full min-w-0 max-w-lg space-y-3 lg:sticky lg:top-40 lg:max-w-none lg:self-start">
-          {/* isolate + contain:paint = the zoomed image can never draw outside this box */}
           <div className="relative isolate aspect-square overflow-hidden rounded-2xl border border-border bg-muted [contain:paint]">
             {image ? (
               <ZoomFrame key={image.publicId}>
@@ -419,14 +409,14 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
             )}
           </div>
 
-          {/* Actions: দুটোই একই cart store ব্যবহার করে */}
-          <div className="grid grid-cols-2 gap-3">
+          {/* Actions */}
+          <div className="grid grid-cols-2 gap-2 sm:gap-3">
             <Button
               type="button"
               variant="outline"
               disabled={!canAdd}
               onClick={handleAddToCart}
-              className="h-12 w-full min-w-0 gap-2 whitespace-nowrap px-3 text-sm font-semibold"
+              className="h-12 w-full min-w-0 gap-2 whitespace-nowrap px-2 text-[13px] font-semibold sm:px-3 sm:text-sm"
             >
               <ShoppingCart className="h-4 w-4 shrink-0" aria-hidden="true" />
               Add to cart
@@ -435,14 +425,13 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
               type="button"
               disabled={!canAdd}
               onClick={handleBuyNow}
-              className="h-12 w-full min-w-0 gap-2 whitespace-nowrap px-3 text-sm font-semibold"
+              className="h-12 w-full min-w-0 gap-2 whitespace-nowrap px-2 text-[13px] font-semibold sm:px-3 sm:text-sm"
             >
               <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
               Buy now
             </Button>
           </div>
 
-          {/* cart-এ কতটা আছে, আর সীমায় পৌঁছালে কারণ */}
           {!outOfStock && inCart > 0 && (
             <p className="mt-3 text-[13px] text-muted-foreground">
               {remaining === 0
@@ -451,24 +440,26 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
             </p>
           )}
 
-          {/* Product details table (transparent: shows the page background) */}
-          <section className="mt-6 overflow-hidden rounded-2xl border border-border">
-            <h2 className="border-b border-border px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          {/* ---------- Product details (responsive dl) ---------- */}
+          <section className="mt-5 overflow-hidden rounded-2xl border border-border sm:mt-6">
+            <h2 className="border-b border-border px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground sm:px-5">
               Product details
             </h2>
-            <table className="w-full table-fixed text-sm">
-              <tbody className="divide-y divide-border">
-                <Row label="SKU" mono>
-                  {variant.sku}
-                </Row>
-                {product.brand && <Row label="Brand">{product.brand}</Row>}
-                <Row label="Size">{variant.size}</Row>
-                {variant.color && <Row label="Color">{variant.color}</Row>}
-                <Row label="Availability">
-                  <StockBadge state={stockState} label={stockLabel} />
-                </Row>
-              </tbody>
-            </table>
+            <dl className="divide-y divide-border text-sm">
+              <DetailRow label="SKU" mono>
+                {variant.sku}
+              </DetailRow>
+              {product.brand && (
+                <DetailRow label="Brand">{product.brand}</DetailRow>
+              )}
+              <DetailRow label="Size">{variant.size}</DetailRow>
+              {variant.color && (
+                <DetailRow label="Color">{variant.color}</DetailRow>
+              )}
+              <DetailRow label="Availability">
+                <StockBadge state={stockState} label={stockLabel} />
+              </DetailRow>
+            </dl>
           </section>
 
           {product.tags.length > 0 && (
@@ -486,14 +477,72 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
         </div>
       </div>
 
-      {/* ---------- Description (transparent: shows the page background) ---------- */}
+      {/* ---------- Description (fully responsive prose) ---------- */}
       {product.description && (
-        <section className="relative z-10 mt-8 rounded-2xl border border-border p-5 sm:p-8 lg:mt-10">
-          <h2 className="mb-4 text-lg font-bold text-foreground">
+        <section className="relative z-10 mt-6 rounded-2xl border border-border p-3 sm:mt-8 sm:p-5 lg:mt-10 lg:p-8">
+          <h2 className="mb-3 text-base font-bold text-foreground sm:mb-4 sm:text-lg">
             Description
           </h2>
           <div
-            className="max-w-3xl text-[14px] leading-7 text-foreground/80 [&_a]:text-primary [&_a]:underline [&_h2]:mb-2 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-bold [&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:font-semibold [&_ol]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-3 [&_strong]:font-semibold [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-5"
+            className={cn(
+              "w-full min-w-0 max-w-full sm:max-w-3xl",
+              "text-[14px] leading-[1.7] text-foreground/80 sm:text-[15px] sm:leading-7",
+
+              /* 🛡 SAFETY NET — কোনো descendant container-এর চেয়ে চওড়া হতে পারবে না */
+              "[&_*]:max-w-full",
+
+              /* লম্বা unbroken string (URL, hash) ভাঙার জন্য aggressive */
+              "[overflow-wrap:break-word] [word-break:break-word]",
+              "[&_a]:text-primary [&_a]:underline [&_a]:[overflow-wrap:anywhere]",
+              "[&_p]:mb-3 [&_p]:[overflow-wrap:anywhere]",
+              "[&_li]:mb-1 [&_li]:[overflow-wrap:break-word]",
+              "[&_strong]:font-semibold [&_em]:italic",
+
+              /* Headings — responsive size + break-words (আগে ছিল না) */
+              "[&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-lg [&_h1]:font-bold [&_h1]:leading-snug [&_h1]:break-words sm:[&_h1]:text-xl",
+              "[&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-bold [&_h2]:leading-snug [&_h2]:break-words sm:[&_h2]:text-lg",
+              "[&_h3]:mt-3 [&_h3]:mb-2 [&_h3]:text-[15px] [&_h3]:font-semibold [&_h3]:break-words sm:[&_h3]:text-base",
+              "[&_h4]:mt-3 [&_h4]:mb-2 [&_h4]:text-[14px] [&_h4]:font-semibold [&_h4]:break-words sm:[&_h4]:text-[15px]",
+
+              /* Lists — mobile-এ কম indent */
+              "[&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-4 sm:[&_ul]:pl-5",
+              "[&_ol]:mb-3 [&_ol]:list-decimal [&_ol]:pl-4 sm:[&_ol]:pl-5",
+              "[&_li>ul]:mt-1 [&_li>ol]:mt-1",
+
+              /* Images — inline width/height ignore করে force fit */
+              "[&_img]:my-3 [&_img]:!h-auto [&_img]:!max-w-full [&_img]:rounded-lg [&_img]:object-contain",
+              "[&_picture]:my-3 [&_picture]:block [&_picture]:max-w-full",
+              "[&_figure]:my-3 [&_figure]:max-w-full",
+              "[&_figcaption]:mt-1 [&_figcaption]:text-[12px] [&_figcaption]:text-muted-foreground",
+
+              /* Video */
+              "[&_video]:my-3 [&_video]:!h-auto [&_video]:!max-w-full [&_video]:rounded-lg",
+
+              /* Iframe (YouTube embed) — 16:9 responsive */
+              "[&_iframe]:my-3 [&_iframe]:!h-auto [&_iframe]:!w-full [&_iframe]:aspect-video [&_iframe]:rounded-lg",
+
+              /* Inline code */
+              "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.9em] [&_code]:font-mono [&_code]:[overflow-wrap:anywhere]",
+
+              /* <pre> — নিজের ভেতরে scroll করে, page ভাঙে না */
+              "[&_pre]:my-3 [&_pre]:w-full [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-[12px] [&_pre]:leading-relaxed",
+              "[&_pre_code]:!bg-transparent [&_pre_code]:!p-0 [&_pre_code]:!whitespace-pre",
+
+              /* 🔥 Tables — display:block + overflow-x:auto = টেবিলের ভেতরে scroll, page চওড়া হবে না */
+              "[&_table]:my-3 [&_table]:block [&_table]:w-full [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:text-[13px]",
+              "[&_thead]:bg-muted",
+              "[&_th]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold",
+              "[&_td]:px-3 [&_td]:py-2 [&_td]:align-top",
+              "[&_tbody_tr]:border-t [&_tbody_tr]:border-border",
+
+              /* Blockquote — mobile-এ কম indent */
+              "[&_blockquote]:my-3 [&_blockquote]:break-words [&_blockquote]:border-l-4 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-muted-foreground sm:[&_blockquote]:pl-4",
+
+              "[&_hr]:my-4 [&_hr]:border-border",
+
+              /* প্রথম/শেষ child-এর margin tidy */
+              "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+            )}
             dangerouslySetInnerHTML={{ __html: product.description }}
           />
         </section>
@@ -503,17 +552,13 @@ export const ProductDetails = ({ product }: ProductDetailsProps) => {
 };
 
 /* ============================================================
-   ZOOM
+   ZOOM (unchanged)
    ============================================================ */
 
 const ZOOM_SCALE = 2;
 
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 
-// Hover zoom for mouse/pen. Movement is written straight to the DOM (one write
-// per animation frame), so there are no React re-renders while the cursor moves.
-// Touch input is ignored so scrolling keeps working. will-change is only set
-// while zooming, so the image is not kept on its own GPU layer all the time.
 const ZoomFrame = ({ children }: { children: ReactNode }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
@@ -525,11 +570,9 @@ const ZoomFrame = ({ children }: { children: ReactNode }) => {
 
   const applyOrigin = () => {
     frameId.current = 0;
-
     const frame = frameRef.current;
     const layer = layerRef.current;
     if (!frame || !layer) return;
-
     const rect = frame.getBoundingClientRect();
     const x = clampPercent(
       ((pointer.current.x - rect.left) / rect.width) * 100,
@@ -537,31 +580,23 @@ const ZoomFrame = ({ children }: { children: ReactNode }) => {
     const y = clampPercent(
       ((pointer.current.y - rect.top) / rect.height) * 100,
     );
-
     layer.style.transformOrigin = `${x}% ${y}%`;
   };
 
   const handleEnter = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "touch") return;
-
     const layer = layerRef.current;
     if (!layer) return;
-
     zoomed.current = true;
-
-    // Set the origin first, so the zoom grows from the exact point under the cursor
     pointer.current = { x: event.clientX, y: event.clientY };
     applyOrigin();
-
     layer.style.willChange = "transform";
     layer.style.transform = `scale(${ZOOM_SCALE})`;
   };
 
   const handleMove = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "touch" || !zoomed.current) return;
-
     pointer.current = { x: event.clientX, y: event.clientY };
-
     if (!frameId.current) {
       frameId.current = requestAnimationFrame(applyOrigin);
     }
@@ -571,14 +606,11 @@ const ZoomFrame = ({ children }: { children: ReactNode }) => {
     zoomed.current = false;
     cancelAnimationFrame(frameId.current);
     frameId.current = 0;
-
-    // Origin stays where it was, so the image zooms back out smoothly
     if (layerRef.current) {
       layerRef.current.style.transform = "scale(1)";
     }
   };
 
-  // Release the GPU layer once the zoom-out animation has finished
   const handleTransitionEnd = () => {
     if (!zoomed.current && layerRef.current) {
       layerRef.current.style.willChange = "auto";
@@ -641,7 +673,10 @@ const StockBadge = ({ state, label }: { state: StockState; label: string }) => (
   </span>
 );
 
-const Row = ({
+/* Replaces the old <Row> — responsive definition row:
+   • mobile  : label above value (stacked, clean for long SKU / badges)
+   • sm+     : label left, value right (same 34% / 66% feel as old table) */
+const DetailRow = ({
   label,
   mono,
   children,
@@ -650,22 +685,19 @@ const Row = ({
   mono?: boolean;
   children: ReactNode;
 }) => (
-  <tr>
-    <th
-      scope="row"
-      className="w-[34%] px-5 py-3 text-left align-top text-[13px] font-medium text-muted-foreground"
-    >
+  <div className="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[minmax(0,34%)_minmax(0,1fr)] sm:items-start sm:gap-3 sm:px-5">
+    <dt className="text-[12px] font-medium text-muted-foreground sm:text-[13px]">
       {label}
-    </th>
-    <td
+    </dt>
+    <dd
       className={cn(
-        "px-5 py-3 align-top font-medium text-foreground",
+        "min-w-0 font-medium text-foreground",
         mono ? "break-all font-mono text-[12px]" : "break-words",
       )}
     >
       {children}
-    </td>
-  </tr>
+    </dd>
+  </div>
 );
 
 export default ProductDetails;

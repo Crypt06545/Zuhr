@@ -1,4 +1,5 @@
 import {
+  FolderTree,
   LayoutDashboard,
   Package,
   Ribbon,
@@ -13,6 +14,11 @@ export const BRAND_NAME = "ZUHR";
 export const NAV_ITEMS = [
   { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
   { label: "Orders", href: "/admin/dashboard/orders", icon: ShoppingBag },
+  {
+    label: "Categories",
+    href: "/admin/dashboard/categories",
+    icon: FolderTree,
+  },
   { label: "Products", href: "/admin/dashboard/products", icon: Package },
   { label: "Expenses", href: "/admin/dashboard/expenses", icon: Wallet },
   { label: "Coupons", href: "/admin/dashboard/coupons", icon: Ribbon },
