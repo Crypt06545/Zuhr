@@ -19,7 +19,6 @@ import { MAX_QTY_PER_ITEM, useCartStore } from "@/store/cart-store";
 
 type Rating = { average: number; count: number };
 
-// rating এখনো backend-এ নেই, তাই এটা ঐচ্ছিক রাখা হয়েছে
 type CardProduct = Product & {
   rating?: Rating;
 };
@@ -29,7 +28,7 @@ type ProductCardProps = {
   eager?: boolean;
 };
 
-// TODO(rating): এটা নকল ডাটা, সব প্রোডাক্টে একই দেখায়।
+// TODO(rating): placeholder until reviews API lands
 const PLACEHOLDER_RATING: Rating = { average: 4.5, count: 85 };
 
 export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
@@ -39,7 +38,6 @@ export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
   const [peek, setPeek] = useState(false);
 
   const rating = product.rating ?? PLACEHOLDER_RATING;
-
   const defaultVariant = pickDefaultVariant(variants);
 
   const discount =
@@ -99,14 +97,14 @@ export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
   return (
     <article
       onPointerEnter={() => setPeek(true)}
-      className="group flex h-full flex-col rounded-2xl border border-border bg-card p-3 transition-all duration-300 has-[:focus-visible]:shadow-xl hover:-translate-y-0.5 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      className="group flex h-full flex-col rounded-xl border border-border bg-card p-2 transition-all duration-300 has-[:focus-visible]:shadow-lg hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-2.5"
     >
       {/* Image */}
       <div className="relative">
         <Link
           href={href}
           aria-label={product.name}
-          className="relative block aspect-square overflow-hidden rounded-xl bg-muted outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="relative block aspect-square overflow-hidden rounded-lg bg-muted outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           {image ? (
             <div className="absolute inset-0 transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none">
@@ -115,7 +113,7 @@ export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
                 alt={product.name}
                 fill
                 loading={eager ? "eager" : "lazy"}
-                sizes="(min-width: 1280px) 22vw, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
+                sizes="(min-width: 1280px) 20vw, (min-width: 1024px) 24vw, (min-width: 640px) 32vw, 48vw"
                 className={cn(
                   "object-cover",
                   outOfStock && "opacity-60 grayscale",
@@ -127,7 +125,7 @@ export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
                   src={hoverImage}
                   alt=""
                   fill
-                  sizes="(min-width: 1280px) 22vw, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
+                  sizes="(min-width: 1280px) 20vw, (min-width: 1024px) 24vw, (min-width: 640px) 32vw, 48vw"
                   className={cn(
                     "object-cover opacity-0 transition-opacity duration-300 group-hover:opacity-100 motion-reduce:transition-none",
                     outOfStock && "grayscale",
@@ -136,45 +134,45 @@ export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
               )}
             </div>
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-1.5 text-muted-foreground">
-              <ImageOff className="h-7 w-7" aria-hidden="true" />
-              <span className="text-[11px]">Image not available</span>
+            <div className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground">
+              <ImageOff className="h-6 w-6" aria-hidden="true" />
+              <span className="text-[10px]">No image</span>
             </div>
           )}
 
           {outOfStock && (
-            <span className="absolute inset-x-0 bottom-0 bg-foreground/80 py-1.5 text-center text-[12px] font-semibold text-background">
+            <span className="absolute inset-x-0 bottom-0 bg-foreground/80 py-1 text-center text-[11px] font-semibold text-background">
               Out of stock
             </span>
           )}
         </Link>
 
-        {/* Top-left: badges */}
-        <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
+        {/* Top-left badges */}
+        <div className="pointer-events-none absolute left-2 top-2 flex flex-col items-start gap-1">
           {discount > 0 && !outOfStock && (
-            <span className="rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground shadow-sm">
-              {discount}% OFF
+            <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground shadow-sm">
+              -{discount}%
             </span>
           )}
           {lowStock && (
-            <span className="rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-sm">
+            <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
               Few left
             </span>
           )}
         </div>
 
-        {/* Top-right: favorite */}
+        {/* Favorite — 40px touch target, compact visual */}
         <button
           type="button"
           onClick={() => setLiked((value) => !value)}
           aria-pressed={liked}
           aria-label={liked ? "Remove from favorites" : "Add to favorites"}
-          className="group/heart absolute right-0.5 top-0.5 flex h-11 w-11 items-center justify-center rounded-full outline-none"
+          className="group/heart absolute right-0 top-0 flex h-10 w-10 items-center justify-center rounded-full outline-none"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background shadow-sm transition-colors group-hover/heart:border-destructive/40 group-focus-visible/heart:ring-2 group-focus-visible/heart:ring-primary">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background shadow-sm transition-colors group-hover/heart:border-destructive/40 group-focus-visible/heart:ring-2 group-focus-visible/heart:ring-primary">
             <Heart
               className={cn(
-                "h-4 w-4 transition-colors",
+                "h-3.5 w-3.5 transition-colors",
                 liked
                   ? "fill-destructive text-destructive"
                   : "text-foreground/70 group-hover/heart:text-destructive",
@@ -185,14 +183,14 @@ export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
         </button>
 
         {/* Hover actions */}
-        <div className="pointer-events-none absolute right-2.5 top-[3.25rem] flex translate-x-2 flex-col gap-2 opacity-0 transition-all duration-300 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:translate-x-0 group-has-[:focus-visible]:opacity-100 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 motion-reduce:transition-none">
+        <div className="pointer-events-none absolute right-2 top-11 flex translate-x-2 flex-col gap-1.5 opacity-0 transition-all duration-300 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:translate-x-0 group-has-[:focus-visible]:opacity-100 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 motion-reduce:transition-none">
           <Link
             href={href}
             aria-label={`View details of ${product.name}`}
             title="View details"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background text-foreground/70 shadow-sm outline-none transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background text-foreground/70 shadow-sm outline-none transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <Eye className="h-4 w-4" aria-hidden="true" />
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
 
           <button
@@ -200,17 +198,16 @@ export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
             onClick={handleShare}
             aria-label={`Copy link to ${product.name}`}
             title="Copy link"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background text-foreground/70 shadow-sm outline-none transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background text-foreground/70 shadow-sm outline-none transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <Share2 className="h-4 w-4" aria-hidden="true" />
+            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
 
       {/* Info */}
-      <div className="flex flex-1 flex-col px-0.5 pt-3">
-        {/* Title — min-h-10 বাদ দেওয়া হয়েছে */}
-        <h3 className="line-clamp-2 text-[14px] font-semibold leading-5">
+      <div className="flex flex-1 flex-col px-1 pt-2.5">
+        <h3 className="line-clamp-2 text-[13px] font-semibold leading-[18px]">
           <Link
             href={href}
             className="text-foreground outline-none transition-colors hover:text-primary focus-visible:text-primary"
@@ -219,10 +216,9 @@ export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
           </Link>
         </h3>
 
-        {/* Subtitle — title-এর ঠিক নিচে (৪px gap) */}
         {product.shortDescription && (
           <p
-            className="mt-1 line-clamp-2 text-[12px] leading-4 text-muted-foreground"
+            className="mt-0.5 line-clamp-2 text-[11px] leading-[15px] text-muted-foreground"
             title={product.shortDescription}
           >
             {product.shortDescription}
@@ -230,22 +226,22 @@ export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
         )}
 
         {/* Rating */}
-        <div className="mt-1.5 flex items-center gap-1.5">
+        <div className="mt-1 flex items-center gap-1">
           <Stars value={rating.average} />
-          <span className="text-[12px] text-muted-foreground">
+          <span className="text-[11px] text-muted-foreground">
             ({rating.count})
           </span>
         </div>
 
         {/* Price */}
         {defaultVariant && (
-          <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-[18px] font-bold leading-none text-foreground">
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <span className="text-[15px] font-bold leading-none text-foreground">
               {formatPrice(defaultVariant.price)}
             </span>
 
             {discount > 0 && defaultVariant.compareAtPrice && (
-              <span className="text-[13px] text-muted-foreground line-through">
+              <span className="text-[11px] text-muted-foreground line-through">
                 {formatPrice(defaultVariant.compareAtPrice)}
               </span>
             )}
@@ -253,12 +249,12 @@ export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
         )}
 
         {/* Action */}
-        <div className="mt-auto pt-3">
+        <div className="mt-auto pt-2.5">
           {outOfStock ? (
             <Button
               type="button"
               disabled
-              className="h-11 w-full rounded-xl text-[13px] font-bold disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+              className="h-9 w-full rounded-lg text-[12px] font-semibold disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
             >
               Out of stock
             </Button>
@@ -267,9 +263,12 @@ export const ProductCard = ({ product, eager = false }: ProductCardProps) => {
               type="button"
               onClick={handleAddToCart}
               disabled={!defaultVariant}
-              className="h-11 w-full gap-2 rounded-xl text-[13px] font-bold"
+              className="h-9 w-full gap-1.5 rounded-lg px-2 text-[12px] font-semibold"
             >
-              <ShoppingCart className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <ShoppingCart
+                className="h-3.5 w-3.5 shrink-0"
+                aria-hidden="true"
+              />
               Add to Cart
             </Button>
           )}
@@ -298,7 +297,7 @@ const Stars = ({ value }: { value: number }) => {
           <Star
             key={slot}
             aria-hidden="true"
-            className="h-3.5 w-3.5 text-muted-foreground/30"
+            className="h-3 w-3 text-muted-foreground/30"
           />
         ))}
       </span>
@@ -310,7 +309,7 @@ const Stars = ({ value }: { value: number }) => {
           <Star
             key={slot}
             aria-hidden="true"
-            className="h-3.5 w-3.5 shrink-0 fill-amber-500 text-amber-500"
+            className="h-3 w-3 shrink-0 fill-amber-500 text-amber-500"
           />
         ))}
       </span>
@@ -319,17 +318,17 @@ const Stars = ({ value }: { value: number }) => {
 };
 
 export const ProductCardSkeleton = () => (
-  <div className="rounded-2xl border border-border bg-card p-3">
-    <div className="relative aspect-square animate-pulse rounded-xl bg-muted/60">
-      <div className="absolute left-2.5 top-2.5 h-6 w-16 rounded-full bg-muted" />
-      <div className="absolute right-2.5 top-2.5 h-9 w-9 rounded-full bg-muted" />
+  <div className="rounded-xl border border-border bg-card p-2 sm:p-2.5">
+    <div className="relative aspect-square animate-pulse rounded-lg bg-muted/60">
+      <div className="absolute left-2 top-2 h-4 w-10 rounded-full bg-muted" />
+      <div className="absolute right-1 top-1 h-8 w-8 rounded-full bg-muted" />
     </div>
-    <div className="px-0.5 pt-3">
-      <div className="h-4 w-4/5 animate-pulse rounded bg-muted/60" />
+    <div className="px-1 pt-2.5">
+      <div className="h-3.5 w-4/5 animate-pulse rounded bg-muted/60" />
       <div className="mt-1 h-3 w-3/5 animate-pulse rounded bg-muted/60" />
-      <div className="mt-2 h-3.5 w-1/2 animate-pulse rounded bg-muted/60" />
-      <div className="mt-2 h-5 w-2/5 animate-pulse rounded bg-muted/60" />
-      <div className="mt-3 h-11 w-full animate-pulse rounded-xl bg-muted/60" />
+      <div className="mt-1.5 h-2.5 w-1/2 animate-pulse rounded bg-muted/60" />
+      <div className="mt-1.5 h-4 w-2/5 animate-pulse rounded bg-muted/60" />
+      <div className="mt-2.5 h-9 w-full animate-pulse rounded-lg bg-muted/60" />
     </div>
   </div>
 );
