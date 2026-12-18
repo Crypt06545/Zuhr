@@ -8,7 +8,6 @@ import type { CursorPage } from "@/hooks/Usecursorpagination";
    PUBLIC STOREFRONT
    ============================================================ */
 
-// categories.api.ts er Category type er same, tai alada import lage na
 export type Category = { _id: string; name: string; slug?: string };
 
 export type SortOption = "newest" | "price_asc" | "price_desc";
@@ -31,6 +30,7 @@ export interface Product {
   _id: string;
   name: string;
   slug: string;
+  shortDescription?: string; // ← NEW: subtitle shown on the card
   images: ProductImage[];
   variants: ProductVariant[];
   stockStatus: string;
@@ -123,7 +123,6 @@ export const isLowStock = (status: string) => normalize(status) === "low_stock";
 export type StockStatus = "in_stock" | "low_stock" | "out_of_stock";
 export type ProductStatus = "draft" | "active" | "archived";
 
-// One row of GET /products/admin/list
 export type AdminProduct = {
   _id: string;
   name: string;
@@ -133,7 +132,6 @@ export type AdminProduct = {
   totalStock: number;
 };
 
-// GET /products/admin/:id (the full product, used by the edit form)
 export type AdminProductDetail = {
   _id: string;
   name: string;
@@ -167,7 +165,6 @@ export type AdminProductsFilters = {
   stockStatus?: StockStatus;
 };
 
-// axios skips undefined params, so empty filters are not sent
 export const getAdminProductsApi = (
   params: AdminProductsFilters & { limit?: number; cursor?: string },
 ): Promise<CursorPage<AdminProduct>> =>
@@ -178,14 +175,12 @@ export const getAdminProductsApi = (
 export const getAdminProductApi = (id: string): Promise<AdminProductDetail> =>
   API.get(`/products/admin/${id}`).then((res) => res.data?.data ?? res.data);
 
-// Multipart: the images go in the "images" field
 export const createProductApi = (formData: FormData) =>
   API.post("/products", formData).then((res) => res.data);
 
 export const updateProductApi = (id: string, formData: FormData) =>
   API.patch(`/products/${id}`, formData).then((res) => res.data);
 
-// Stock of an existing variant can only be changed through this endpoint
 export const updateVariantStockApi = (
   productId: string,
   variantId: string,
