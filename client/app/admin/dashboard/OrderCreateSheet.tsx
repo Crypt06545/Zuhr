@@ -62,9 +62,14 @@ type Line = {
   variantId: string;
   name: string;
   option: string;
-  unitPrice: number;
+  // পণ্যের আসল দাম (কখনো বদলায় না)
+  originalPrice: number;
+  // এই অর্ডারে যে দাম বসবে, লেখার সুবিধার জন্য টেক্সট
+  price: string;
   stock: number;
   quantity: string;
+  // হাদিয়া: টিক দিলে দাম ৳০, কিন্তু স্টক কাটে
+  isGift: boolean;
 };
 
 type FormValues = {
@@ -76,6 +81,7 @@ type FormValues = {
   district: string;
   postalCode: string;
   shippingFee: string;
+  discountTotal: string;
   paymentMethod: Exclude<AdminPaymentMethod, "card">;
   transactionId: string;
   senderPhone: string;
@@ -92,11 +98,20 @@ const DEFAULTS: FormValues = {
   district: "",
   postalCode: "",
   shippingFee: "",
+  discountTotal: "",
   paymentMethod: "cod",
   transactionId: "",
   senderPhone: "",
   paidAmount: "",
   adminNote: "",
+};
+
+// খালি বা ভুল লেখা হলে null; নইলে সংখ্যা
+const toNumber = (value: string): number | null => {
+  if (value.trim() === "") return null;
+  const number = Number(value);
+
+  return Number.isFinite(number) ? number : null;
 };
 
 const SectionTitle = ({ children }: { children: ReactNode }) => (
@@ -246,9 +261,11 @@ const ProductPicker = ({ onAdd }: { onAdd: (line: Line) => void }) => {
                             variantId: variant._id,
                             name: product.name,
                             option,
-                            unitPrice: variant.price,
+                            originalPrice: variant.price,
+                            price: String(variant.price),
                             stock: variant.stock,
                             quantity: "1",
+                            isGift: false,
                           });
                           setSearch("");
                           setOpenId(null);
@@ -298,19 +315,33 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
 
   const method = watch("paymentMethod");
   const feeText = watch("shippingFee");
+  const discountText = watch("discountTotal");
   const paidText = watch("paidAmount");
+
+  // দাম ঘর ফাঁকা বা ভুল হলে আসল দামই ধরা হয়; গিফট হলে সবসময় ০
+  const linePrice = (line: Line) => {
+    if (line.isGift) return 0;
+    const price = toNumber(line.price);
+
+    return price !== null && price >= 0 ? price : line.originalPrice;
+  };
 
   const subtotal = lines.reduce((sum, line) => {
     const quantity = Number(line.quantity);
 
     return Number.isInteger(quantity) && quantity > 0
-      ? sum + line.unitPrice * quantity
+      ? sum + linePrice(line) * quantity
       : sum;
   }, 0);
-  const feeKnown = feeText.trim() !== "" && Number.isFinite(Number(feeText));
-  const fee = feeKnown ? Number(feeText) : 0;
-  const total = subtotal + fee;
-  const paid = Number.isFinite(Number(paidText)) ? Number(paidText) : 0;
+  const feeNumber = toNumber(feeText);
+  const feeKnown = feeNumber !== null && feeNumber >= 0;
+  const fee = feeKnown ? feeNumber : 0;
+  const discountNumber = toNumber(discountText);
+  const discount =
+    discountNumber !== null && discountNumber > 0 ? discountNumber : 0;
+  const total = Math.max(0, subtotal - discount + fee);
+  const paidNumber = toNumber(paidText);
+  const paid = paidNumber !== null && paidNumber > 0 ? paidNumber : 0;
 
   const addLine = (line: Line) => {
     setLinesError("");
@@ -318,7 +349,8 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
       const existing = current.find(
         (item) =>
           item.productId === line.productId &&
-          item.variantId === line.variantId,
+          item.variantId === line.variantId &&
+          item.isGift === line.isGift,
       );
 
       if (!existing) return [...current, line];
@@ -334,6 +366,13 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
           : item,
       );
     });
+  };
+
+  const updateLine = (index: number, patch: Partial<Line>) => {
+    setLinesError("");
+    setLines((current) =>
+      current.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+    );
   };
 
   const save = useMutation({
@@ -355,7 +394,7 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
       return;
     }
 
-    const badLine = lines.find((line) => {
+    const badQuantity = lines.find((line) => {
       const quantity = Number(line.quantity);
 
       return (
@@ -366,18 +405,36 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
       );
     });
 
-    if (badLine) {
+    if (badQuantity) {
       setLinesError(
-        `Check the quantity of ${badLine.name}: 1 to ${Math.min(
+        `Check the quantity of ${badQuantity.name}: 1 to ${Math.min(
           MAX_LINE_QUANTITY,
-          badLine.stock,
+          badQuantity.stock,
         )}.`,
       );
       return;
     }
 
-    const paidNow =
-      values.paidAmount.trim() === "" ? 0 : Number(values.paidAmount);
+    const badPrice = lines.find((line) => {
+      if (line.isGift) return false;
+      const price = toNumber(line.price);
+
+      return price === null || price < 0;
+    });
+
+    if (badPrice) {
+      setLinesError(`Enter a valid price for ${badPrice.name} (0 = free).`);
+      return;
+    }
+
+    if (discount > subtotal) {
+      setError("discountTotal", {
+        message: "More than the items total",
+      });
+      return;
+    }
+
+    const paidNow = paid;
 
     if (feeKnown && toCents(paidNow) > toCents(total)) {
       setError("paidAmount", { message: "More than the order total" });
@@ -385,11 +442,28 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
     }
 
     const body: CreateAdminOrderBody = {
-      items: lines.map((line) => ({
-        productId: line.productId,
-        variantId: line.variantId,
-        quantity: Number(line.quantity),
-      })),
+      items: lines.map((line) => {
+        if (line.isGift) {
+          return {
+            productId: line.productId,
+            variantId: line.variantId,
+            quantity: Number(line.quantity),
+            isGift: true,
+          };
+        }
+
+        const price = linePrice(line);
+
+        return {
+          productId: line.productId,
+          variantId: line.variantId,
+          quantity: Number(line.quantity),
+          // শুধু দাম বদলালে পাঠাই; না বদলালে সার্ভার আসল দামই বসায়
+          ...(toCents(price) !== toCents(line.originalPrice) && {
+            unitPrice: price,
+          }),
+        };
+      }),
       shippingAddress: {
         fullName: values.fullName.trim(),
         phone: values.phone.replace(/[\s-]/g, ""),
@@ -402,7 +476,8 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
       },
       ...(values.email.trim() && { customerEmail: values.email.trim() }),
       paymentMethod: values.paymentMethod,
-      ...(feeKnown && { shippingFee: Number(values.shippingFee) }),
+      ...(feeKnown && { shippingFee: fee }),
+      ...(discount > 0 && { discountTotal: discount }),
       ...(isMobilePayment(values.paymentMethod) &&
         values.transactionId.trim() && {
           paymentTransactionId: values.transactionId.trim(),
@@ -515,52 +590,123 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
 
           {lines.length > 0 && (
             <ul className="divide-y divide-border rounded-lg border border-border">
-              {lines.map((line, index) => (
-                <li
-                  key={`${line.productId}:${line.variantId}`}
-                  className="flex items-center gap-3 p-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{line.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {[line.option, formatPrice(line.unitPrice)]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  </div>
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={Math.min(MAX_LINE_QUANTITY, line.stock)}
-                    aria-label={`Quantity of ${line.name}`}
-                    className="h-9 w-20"
-                    value={line.quantity}
-                    onChange={(e) => {
-                      setLinesError("");
-                      setLines((current) =>
-                        current.map((item, i) =>
-                          i === index
-                            ? { ...item, quantity: e.target.value }
-                            : item,
-                        ),
-                      );
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setLines((current) =>
-                        current.filter((_, i) => i !== index),
-                      )
-                    }
-                    aria-label={`Remove ${line.name}`}
-                    className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
+              {lines.map((line, index) => {
+                const price = linePrice(line);
+                const changed =
+                  line.isGift || toCents(price) !== toCents(line.originalPrice);
+                const off = line.originalPrice - price;
+
+                return (
+                  <li
+                    key={`${line.productId}:${line.variantId}:${
+                      line.isGift ? "gift" : "paid"
+                    }`}
+                    className="space-y-2 p-3"
                   >
-                    <X className="h-4 w-4" />
-                  </button>
-                </li>
-              ))}
+                    <div className="flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">
+                          {line.name}
+                        </p>
+                        {line.option && (
+                          <p className="text-xs text-muted-foreground">
+                            {line.option}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLines((current) =>
+                            current.filter((_, i) => i !== index),
+                          )
+                        }
+                        aria-label={`Remove ${line.name}`}
+                        className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <label className="flex items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-input"
+                        checked={line.isGift}
+                        onChange={(e) =>
+                          updateLine(index, {
+                            isGift: e.target.checked,
+                            ...(e.target.checked && { price: "0" }),
+                          })
+                        }
+                      />
+                      <span>🎁 Gift (৳0)</span>
+                    </label>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label htmlFor={`price-${index}`} className="text-xs">
+                          Price (BDT)
+                        </Label>
+                        <Input
+                          id={`price-${index}`}
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="any"
+                          className="h-9"
+                          value={line.isGift ? "0" : line.price}
+                          disabled={line.isGift}
+                          onChange={(e) =>
+                            updateLine(index, { price: e.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`qty-${index}`} className="text-xs">
+                          Quantity
+                        </Label>
+                        <Input
+                          id={`qty-${index}`}
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={Math.min(MAX_LINE_QUANTITY, line.stock)}
+                          className="h-9"
+                          value={line.quantity}
+                          onChange={(e) =>
+                            updateLine(index, { quantity: e.target.value })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    {changed && (
+                      <p className="text-xs text-muted-foreground">
+                        Original {formatPrice(line.originalPrice)} ·{" "}
+                        {line.isGift ? (
+                          <span className="font-medium text-foreground">
+                            🎁 Gift
+                          </span>
+                        ) : price === 0 ? (
+                          <span className="font-medium text-foreground">
+                            Free (gift)
+                          </span>
+                        ) : off > 0 ? (
+                          <span className="font-medium text-foreground">
+                            −{formatPrice(off)} off
+                          </span>
+                        ) : (
+                          <span className="font-medium text-foreground">
+                            +{formatPrice(-off)} above the product price
+                          </span>
+                        )}{" "}
+                        (this order only)
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
 
@@ -592,6 +738,28 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
               />
             </Field>
 
+            <Field
+              id="c-discount"
+              label="Discount (BDT)"
+              error={errors.discountTotal?.message}
+            >
+              <Input
+                id="c-discount"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                placeholder="On the whole order (blank = none)"
+                aria-invalid={!!errors.discountTotal}
+                {...register("discountTotal", {
+                  validate: (value) =>
+                    value.trim() === "" ||
+                    (Number.isFinite(Number(value)) && Number(value) >= 0) ||
+                    "Enter a valid amount",
+                })}
+              />
+            </Field>
+
             <Field id="c-method" label="Payment method">
               <Controller
                 name="paymentMethod"
@@ -610,6 +778,28 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
                     </SelectContent>
                   </Select>
                 )}
+              />
+            </Field>
+
+            <Field
+              id="c-paid"
+              label="Received amount (BDT)"
+              error={errors.paidAmount?.message}
+            >
+              <Input
+                id="c-paid"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                placeholder="Advance or full payment (blank = none)"
+                aria-invalid={!!errors.paidAmount}
+                {...register("paidAmount", {
+                  validate: (value) =>
+                    value.trim() === "" ||
+                    (Number.isFinite(Number(value)) && Number(value) >= 0) ||
+                    "Enter a valid amount",
+                })}
               />
             </Field>
 
@@ -651,29 +841,6 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
                 </Field>
               </>
             )}
-
-            <Field
-              id="c-paid"
-              label="Received amount (BDT)"
-              error={errors.paidAmount?.message}
-              className="sm:col-span-2"
-            >
-              <Input
-                id="c-paid"
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="any"
-                placeholder="Advance or full payment received now (blank = nothing yet)"
-                aria-invalid={!!errors.paidAmount}
-                {...register("paidAmount", {
-                  validate: (value) =>
-                    value.trim() === "" ||
-                    (Number.isFinite(Number(value)) && Number(value) >= 0) ||
-                    "Enter a valid amount",
-                })}
-              />
-            </Field>
           </div>
 
           <dl className="space-y-1.5 rounded-lg bg-muted/40 p-3 text-sm">
@@ -681,6 +848,12 @@ const CreateOrderForm = ({ onClose }: { onClose: () => void }) => {
               <dt className="text-muted-foreground">Subtotal</dt>
               <dd className="tabular-nums">{formatPrice(subtotal)}</dd>
             </div>
+            {discount > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Discount</dt>
+                <dd className="tabular-nums">-{formatPrice(discount)}</dd>
+              </div>
+            )}
             <div className="flex justify-between">
               <dt className="text-muted-foreground">Delivery</dt>
               <dd className="tabular-nums">
@@ -775,7 +948,8 @@ export const OrderCreateSheet = ({ open, onClose }: OrderCreateSheetProps) => (
         <SheetTitle>Create order</SheetTitle>
         <SheetDescription>
           Enter an order for a customer. It is saved under your name, and the
-          stock is reduced like a normal checkout.
+          stock is reduced like a normal checkout. A price you change applies to
+          this order only. Tick "Gift" to make an item free on this order.
         </SheetDescription>
       </SheetHeader>
 

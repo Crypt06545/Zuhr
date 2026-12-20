@@ -91,6 +91,7 @@ export const InvoiceView = ({ invoice }: { invoice: InvoiceData }) => {
 
   const { items } = invoice;
   const subTotal = items.reduce((acc, i) => acc + i.price * i.quantity, 0);
+  const giftCount = items.filter((i) => i.isGift === true).length;
   const trackUrl = `${TRACK_ORDER_BASE_URL}/${encodeURIComponent(invoice.orderId)}`;
 
   const handlePrint = () => window.print();
@@ -275,7 +276,14 @@ export const InvoiceView = ({ invoice }: { invoice: InvoiceData }) => {
                   <tr key={item.id}>
                     <td className="px-4 py-3 text-gray-500">{idx + 1}</td>
                     <td className="px-4 py-3">
-                      <p className="font-medium text-gray-800">{item.name}</p>
+                      <p className="font-medium text-gray-800">
+                        {item.name}
+                        {item.isGift && (
+                          <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                            🎁 Gift
+                          </span>
+                        )}
+                      </p>
                       {item.variantLabel && (
                         <p className="text-[11px] text-gray-400">
                           {item.variantLabel}
@@ -344,6 +352,14 @@ export const InvoiceView = ({ invoice }: { invoice: InvoiceData }) => {
                   {formatCurrency(subTotal)}
                 </span>
               </div>
+              {giftCount > 0 && (
+                <div className="flex justify-between">
+                  <span>Gift items</span>
+                  <span className="font-medium text-amber-600">
+                    🎁 {giftCount} (৳0)
+                  </span>
+                </div>
+              )}
               {invoice.discount > 0 && (
                 <div className="flex justify-between">
                   <span>

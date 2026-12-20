@@ -32,6 +32,8 @@ export type AdminOrderItem = {
   costPrice: number;
   quantity: number;
   lineTotal: number;
+  // হাদিয়া হিসেবে দেওয়া হয়েছে কি না (পুরনো অর্ডারে না-ও থাকতে পারে)
+  isGift?: boolean;
 };
 
 export type AdminShippingAddress = {
@@ -105,20 +107,36 @@ export type OrderSummaryCounts = {
 };
 
 export type UpdateOrderBody = {
-  items?: { productId: string; variantId: string; quantity: number }[];
+  items?: {
+    productId: string;
+    variantId: string;
+    quantity: number;
+    // এই অর্ডারের জন্য বিশেষ দাম (না দিলে আগের দামই থাকে)
+    unitPrice?: number;
+    // হাদিয়া: true হলে দাম ৳০ (আগে গিফট না থাকলেও হবে)
+    isGift?: boolean;
+  }[];
   shippingAddress?: AdminShippingAddress;
   shippingFee?: number;
+  // পুরো অর্ডারে মোট ছাড় (টাকা)
+  discountTotal?: number;
   paymentStatus?: AdminPaymentStatus;
-  // এ পর্যন্ত মোট জমা টাকা (নতুন কিস্তি নয়); সার্ভার এ থেকে pending/partial/paid ঠিক করে
   paidAmount?: number;
   adminNote?: string;
-  // অন্য কেউ এর মধ্যে বদলালে সার্ভার 409 দেয়, চুপচাপ ওপর দিয়ে লেখে না
   expectedUpdatedAt?: string;
 };
 
-// অ্যাডমিন কাস্টমারের হয়ে অর্ডার বসাচ্ছে (দাম ও স্টক সার্ভার ডাটাবেস থেকে নেয়)
+// অ্যাডমিন কাস্টমারের হয়ে অর্ডার বসাচ্ছে (স্টক সার্ভার ডাটাবেস থেকে নেয়)
 export type CreateAdminOrderBody = {
-  items: { productId: string; variantId: string; quantity: number }[];
+  items: {
+    productId: string;
+    variantId: string;
+    quantity: number;
+    // এই কাস্টমারের জন্য বিশেষ দাম (শুধু এই অর্ডারে; পণ্যের দাম বদলায় না)। 0 = বিনামূল্যে
+    unitPrice?: number;
+    // হাদিয়া: true হলে সার্ভার নিজেই unitPrice = 0 করে দেয় (unitPrice উপেক্ষা করে)
+    isGift?: boolean;
+  }[];
   shippingAddress: AdminShippingAddress;
   customerEmail?: string;
   paymentMethod?: Exclude<AdminPaymentMethod, "card">;
@@ -126,6 +144,8 @@ export type CreateAdminOrderBody = {
   paymentSenderPhone?: string;
   // না দিলে সার্ভার জেলা অনুযায়ী সাধারণ চার্জ বসায়
   shippingFee?: number;
+  // পুরো অর্ডারে মোট ছাড় (টাকা)
+  discountTotal?: number;
   // অ্যাডভান্স বা পুরো টাকা, যা এখনই পাওয়া গেছে
   paidAmount?: number;
   adminNote?: string;

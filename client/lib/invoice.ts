@@ -11,6 +11,8 @@ export interface InvoiceItem {
   variantLabel: string | null;
   quantity: number;
   price: number; // unit price
+  // হাদিয়া: true হলে ইনভয়েসে 🎁 ব্যাজ দেখাবে (দাম ৳০)
+  isGift?: boolean;
 }
 
 export interface InvoiceData {
@@ -55,6 +57,7 @@ export const orderToInvoice = (order: AdminOrderDetail): InvoiceData => {
       variantLabel: [item.size, item.color].filter(Boolean).join(" / ") || null,
       quantity: item.quantity,
       price: item.unitPrice,
+      isGift: item.isGift === true,
     })),
     discount: order.discountTotal,
     couponCode: null, // API-তে কুপন কোড ফিল্ড নেই

@@ -1,9 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, X } from "lucide-react";
+import { Loader2, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { FieldError } from "@/components/common/FieldError";
@@ -25,6 +25,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { useDebouncedValue } from "@/hooks/Usecursorpagination";
 import {
   getAdminOrderApi,
   updateOrderApi,
@@ -33,7 +34,11 @@ import {
   type UpdateOrderBody,
 } from "@/lib/api/admin-orders.api";
 import { apiErrorMessage } from "@/lib/api/orders.api";
-import { formatPrice } from "@/lib/api/Products.api";
+import {
+  formatPrice,
+  getAdminProductApi,
+  getAdminProductsApi,
+} from "@/lib/api/Products.api";
 
 import { OrderStatusBadge } from "./OrderStatusBadge";
 import {
@@ -61,8 +66,14 @@ type LineValues = {
   variantId: string;
   name: string;
   option: string;
-  unitPrice: number;
+  // দাম লেখার জন্য টেক্সট (গিফট হলে "0")
+  unitPrice: string;
+  // গিফট আনচেক করলে এই দামে ফিরে আসে; ০ মানে "জানা নেই, অ্যাডমিন লিখবে"
+  nonGiftPrice: number;
   quantity: string;
+  isGift: boolean;
+  // এই সেশনে নতুন যোগ হয়েছে কি না (Original দাম নেই)
+  isNew: boolean;
 };
 
 type FormValues = {
@@ -73,6 +84,7 @@ type FormValues = {
   district: string;
   postalCode: string;
   shippingFee: string;
+  discountTotal: string;
   paymentStatus: AdminPaymentStatus;
   paidAmount: string;
   adminNote: string;
@@ -87,6 +99,7 @@ const toValues = (order: AdminOrderDetail): FormValues => ({
   district: order.shippingAddress.district ?? "",
   postalCode: order.shippingAddress.postalCode ?? "",
   shippingFee: String(order.shippingFee),
+  discountTotal: String(order.discountTotal),
   paymentStatus: order.paymentStatus,
   paidAmount: String(receivedAmount(order)),
   adminNote: order.adminNote ?? "",
@@ -95,8 +108,11 @@ const toValues = (order: AdminOrderDetail): FormValues => ({
     variantId: String(item.variant),
     name: item.name,
     option: [item.size, item.color].filter(Boolean).join(" / "),
-    unitPrice: item.unitPrice,
+    unitPrice: String(item.unitPrice),
+    nonGiftPrice: item.isGift ? 0 : item.unitPrice,
     quantity: String(item.quantity),
+    isGift: item.isGift === true,
+    isNew: false,
   })),
 });
 
@@ -141,6 +157,170 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 /* ============================================================
+   পণ্য খোঁজা — নতুন আইটেম যোগ করার জন্য
+   ============================================================ */
+
+type NewLine = {
+  productId: string;
+  variantId: string;
+  name: string;
+  option: string;
+  unitPrice: string;
+  nonGiftPrice: number;
+  quantity: string;
+  isGift: boolean;
+  isNew: boolean;
+};
+
+const ProductPicker = ({ onAdd }: { onAdd: (line: NewLine) => void }) => {
+  const [search, setSearch] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const term = useDebouncedValue(search.trim(), 300);
+
+  const results = useQuery({
+    queryKey: ["admin-order-pick", term],
+    queryFn: () => getAdminProductsApi({ search: term, limit: 8 }),
+    enabled: term.length >= 2,
+  });
+
+  const detail = useQuery({
+    queryKey: ["admin-order-pick-detail", openId],
+    queryFn: () => getAdminProductApi(openId as string),
+    enabled: !!openId,
+  });
+
+  const product = detail.data;
+
+  return (
+    <div className="space-y-3">
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setOpenId(null);
+          }}
+          placeholder="Search a product to add"
+          aria-label="Search products"
+          className="h-9 pl-9"
+        />
+      </div>
+
+      {term.length >= 2 && !openId && (
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {results.isLoading && (
+            <li className="p-3 text-sm text-muted-foreground">Searching...</li>
+          )}
+          {results.isError && (
+            <li className="p-3 text-sm text-muted-foreground">
+              {apiErrorMessage(results.error, "Could not search products.")}
+            </li>
+          )}
+          {results.data?.items.length === 0 && (
+            <li className="p-3 text-sm text-muted-foreground">
+              No products found.
+            </li>
+          )}
+          {results.data?.items.map((item) => (
+            <li key={item._id}>
+              <button
+                type="button"
+                onClick={() => setOpenId(item._id)}
+                className="flex w-full items-center justify-between gap-3 p-3 text-left text-sm hover:bg-muted"
+              >
+                <span className="truncate font-medium">{item.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  Stock {item.totalStock}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {openId && (
+        <div className="space-y-2 rounded-lg border border-border p-3">
+          {detail.isLoading && (
+            <p className="text-sm text-muted-foreground">Loading...</p>
+          )}
+          {detail.isError && (
+            <p className="text-sm text-muted-foreground">
+              {apiErrorMessage(detail.error, "Could not load this product.")}
+            </p>
+          )}
+
+          {product && (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-sm font-medium">{product.name}</p>
+                <button
+                  type="button"
+                  onClick={() => setOpenId(null)}
+                  aria-label="Back to results"
+                  className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {product.status !== "active" && (
+                <p className="text-xs text-red-500">
+                  This product is not published, so it cannot be ordered.
+                </p>
+              )}
+
+              <ul className="space-y-1.5">
+                {product.variants.map((variant) => {
+                  const option = [variant.size, variant.color]
+                    .filter(Boolean)
+                    .join(" / ");
+                  const unavailable =
+                    product.status !== "active" || variant.stock < 1;
+
+                  return (
+                    <li key={variant._id}>
+                      <button
+                        type="button"
+                        disabled={unavailable}
+                        onClick={() => {
+                          onAdd({
+                            productId: product._id,
+                            variantId: variant._id,
+                            name: product.name,
+                            option,
+                            unitPrice: String(variant.price),
+                            nonGiftPrice: variant.price,
+                            quantity: "1",
+                            isGift: false,
+                            isNew: true,
+                          });
+                          setSearch("");
+                          setOpenId(null);
+                        }}
+                        className="flex w-full items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-left text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <span>{option || "Default"}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {formatPrice(variant.price)} ·{" "}
+                          {variant.stock < 1
+                            ? "Out of stock"
+                            : `Stock ${variant.stock}`}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ============================================================
    ফর্ম
    ============================================================ */
 
@@ -153,7 +333,7 @@ const OrderForm = ({
 }) => {
   const queryClient = useQueryClient();
 
-  // shipped / delivered / cancelled: আইটেম, ঠিকানা আর ডেলিভারি চার্জ বন্ধ; পেমেন্ট আর নোট খোলা
+  // shipped / delivered / cancelled: আইটেম, ঠিকানা, ডেলিভারি, ছাড় বন্ধ; পেমেন্ট আর নোট খোলা
   const locked = isOrderLocked(order.status);
 
   const {
@@ -166,22 +346,32 @@ const OrderForm = ({
     formState: { errors, isDirty },
   } = useForm<FormValues>({ defaultValues: toValues(order) });
 
-  const { fields, remove } = useFieldArray({ control, name: "items" });
+  const { fields, remove, append } = useFieldArray({
+    control,
+    name: "items",
+  });
 
   const watchedItems = useWatch({ control, name: "items" });
   const watchedFee = useWatch({ control, name: "shippingFee" });
+  const watchedDiscount = useWatch({ control, name: "discountTotal" });
   const watchedPaid = useWatch({ control, name: "paidAmount" });
 
   // দেখানোর জন্য মোট (আসল হিসাব সার্ভার করে)
   const subtotal = (watchedItems ?? []).reduce((sum, line) => {
     const quantity = Number(line.quantity);
+    const price = line.isGift ? 0 : Number(line.unitPrice);
 
-    return Number.isInteger(quantity) && quantity > 0
-      ? sum + line.unitPrice * quantity
+    return Number.isInteger(quantity) && quantity > 0 && Number.isFinite(price)
+      ? sum + price * quantity
       : sum;
   }, 0);
+
   const fee = Number.isFinite(Number(watchedFee)) ? Number(watchedFee) : 0;
-  const total = Math.max(0, subtotal - order.discountTotal + fee);
+  const discountNumber = Number(watchedDiscount);
+  const discount =
+    Number.isFinite(discountNumber) && discountNumber > 0 ? discountNumber : 0;
+
+  const total = Math.max(0, subtotal - discount + fee);
 
   const paidNumber = Number(watchedPaid);
   const received =
@@ -189,6 +379,55 @@ const OrderForm = ({
       ? paidNumber
       : 0;
   const due = Math.max(0, total - received);
+
+  // অর্ডারের মূল অবস্থা (change detection-এর জন্য)
+  const originalByKey = new Map(
+    order.items.map((item) => [
+      lineKey(String(item.product), String(item.variant)),
+      {
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        isGift: item.isGift === true,
+      },
+    ]),
+  );
+
+  const addLine = (line: NewLine) => {
+    const key = lineKey(line.productId, line.variantId);
+    const existingIndex = (getValues("items") ?? []).findIndex(
+      (item) =>
+        lineKey(item.productId, item.variantId) === key &&
+        item.isGift === line.isGift,
+    );
+
+    if (existingIndex >= 0) {
+      const current = Number(getValues(`items.${existingIndex}.quantity`));
+
+      setValue(
+        `items.${existingIndex}.quantity`,
+        String(Math.min(current + 1, MAX_LINE_QUANTITY)),
+        { shouldDirty: true },
+      );
+
+      return;
+    }
+
+    // একই ভ্যারিয়েন্ট ভিন্ন গিফট সেটিং-এ থাকলে আটকাই
+    const opposite = (getValues("items") ?? []).find(
+      (item) =>
+        lineKey(item.productId, item.variantId) === key &&
+        item.isGift !== line.isGift,
+    );
+
+    if (opposite) {
+      toast.error(
+        `${line.name} is already in the order with a different gift setting. Remove that line first.`,
+      );
+      return;
+    }
+
+    append(line);
+  };
 
   const save = useMutation({
     mutationFn: (body: UpdateOrderBody) => updateOrderApi(order._id, body),
@@ -207,27 +446,57 @@ const OrderForm = ({
     const body: UpdateOrderBody = { expectedUpdatedAt: order.updatedAt };
     let changed = false;
 
-    // আইটেম: কোনো লাইন বাদ গেলে বা পরিমাণ বদলালে তবেই পাঠাই
-    const original = new Map(
-      order.items.map((item) => [
-        lineKey(String(item.product), String(item.variant)),
-        item.quantity,
-      ]),
-    );
+    // আইটেম — দাম/গিফট/পরিমাণ/সংখ্যা, যেকোনো কিছু বদলালেই পাঠাই
     const itemsChanged =
-      values.items.length !== original.size ||
-      values.items.some(
-        (line) =>
-          original.get(lineKey(line.productId, line.variantId)) !==
-          Number(line.quantity),
-      );
+      values.items.length !== order.items.length ||
+      values.items.some((line) => {
+        const original = originalByKey.get(
+          lineKey(line.productId, line.variantId),
+        );
+
+        if (!original) return true; // নতুন আইটেম
+        if (Number(line.quantity) !== original.quantity) return true;
+        if (line.isGift !== original.isGift) return true;
+
+        if (!line.isGift) {
+          const price = Number(line.unitPrice);
+          if (
+            !Number.isFinite(price) ||
+            toCents(price) !== toCents(original.unitPrice)
+          ) {
+            return true;
+          }
+        }
+
+        return false;
+      });
 
     if (!locked && itemsChanged) {
-      body.items = values.items.map((line) => ({
-        productId: line.productId,
-        variantId: line.variantId,
-        quantity: Number(line.quantity),
-      }));
+      body.items = values.items.map((line) => {
+        const base = {
+          productId: line.productId,
+          variantId: line.variantId,
+          quantity: Number(line.quantity),
+        };
+
+        if (line.isGift) return { ...base, isGift: true };
+
+        const price = Number(line.unitPrice);
+        const original = originalByKey.get(
+          lineKey(line.productId, line.variantId),
+        );
+
+        // নতুন আইটেম হলে বা দাম বদলালে বা আগে গিফট থাকলে unitPrice পাঠাই
+        if (
+          !original ||
+          original.isGift ||
+          toCents(price) !== toCents(original.unitPrice)
+        ) {
+          return { ...base, unitPrice: price };
+        }
+
+        return base;
+      });
       changed = true;
     }
 
@@ -266,8 +535,18 @@ const OrderForm = ({
       changed = true;
     }
 
-    // পেমেন্ট: টাকার অঙ্ক বদলালে অঙ্কই সিদ্ধান্ত নেয় (সার্ভার স্ট্যাটাস ঠিক করে);
-    // অঙ্ক একই থেকে শুধু স্ট্যাটাস বদলালে স্ট্যাটাস পাঠাই
+    if (!locked && toCents(discount) !== toCents(order.discountTotal)) {
+      if (toCents(discount) > toCents(subtotal)) {
+        setError("discountTotal", {
+          message: "More than the items total",
+        });
+        return;
+      }
+      body.discountTotal = discount;
+      changed = true;
+    }
+
+    // পেমেন্ট
     const paidNow = Number(values.paidAmount);
 
     if (values.paymentStatus === "partial") {
@@ -341,67 +620,187 @@ const OrderForm = ({
         </section>
 
         {/* আইটেম */}
-        <fieldset disabled={locked} className="min-w-0 space-y-3">
+        <section className="space-y-3">
           <SectionTitle>Items</SectionTitle>
+
+          {!locked && <ProductPicker onAdd={addLine} />}
+
           <ul className="divide-y divide-border rounded-lg border border-border">
-            {fields.map((field, index) => (
-              <li key={field.id} className="flex items-center gap-3 p-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{field.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {[field.option, formatPrice(field.unitPrice)]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
+            {fields.map((field, index) => {
+              const watched = watchedItems?.[index];
+              const isGift = watched?.isGift ?? field.isGift;
+              const unitPrice = watched?.unitPrice ?? field.unitPrice;
+              const original = originalByKey.get(
+                lineKey(field.productId, field.variantId),
+              );
+              const changed =
+                !original ||
+                Number(field.quantity) !== original.quantity ||
+                isGift !== original.isGift ||
+                (!isGift &&
+                  toCents(Number(unitPrice)) !== toCents(original.unitPrice));
+
+              return (
+                <li key={field.id} className="space-y-2 p-3">
+                  <div className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {field.name}
+                        {isGift && (
+                          <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                            🎁 Gift
+                          </span>
+                        )}
+                        {field.isNew && (
+                          <span className="ml-1.5 inline-flex items-center rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700">
+                            New
+                          </span>
+                        )}
+                      </p>
+                      {field.option && (
+                        <p className="text-xs text-muted-foreground">
+                          {field.option}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => remove(index)}
+                      disabled={locked || fields.length <= 1}
+                      aria-label={`Remove ${field.name}`}
+                      title={
+                        fields.length <= 1
+                          ? "An order needs at least one item"
+                          : "Remove item"
+                      }
+                      className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {!locked && (
+                    <label className="flex items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-input"
+                        checked={isGift}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+
+                          setValue(`items.${index}.isGift`, next, {
+                            shouldDirty: true,
+                          });
+
+                          if (next) {
+                            setValue(`items.${index}.unitPrice`, "0", {
+                              shouldDirty: true,
+                            });
+                          } else {
+                            const restore = Number(field.nonGiftPrice);
+                            setValue(
+                              `items.${index}.unitPrice`,
+                              String(restore > 0 ? restore : ""),
+                              { shouldDirty: true },
+                            );
+                          }
+                        }}
+                      />
+                      <span>🎁 Gift (৳0)</span>
+                    </label>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label htmlFor={`price-${index}`} className="text-xs">
+                        Price (BDT)
+                      </Label>
+                      <Input
+                        id={`price-${index}`}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="any"
+                        className="h-9"
+                        disabled={locked || isGift}
+                        value={isGift ? "0" : unitPrice}
+                        onChange={(e) => {
+                          setValue(`items.${index}.unitPrice`, e.target.value, {
+                            shouldDirty: true,
+                          });
+
+                          const num = Number(e.target.value);
+                          if (Number.isFinite(num) && num >= 0) {
+                            setValue(`items.${index}.nonGiftPrice`, num, {
+                              shouldDirty: true,
+                            });
+                          }
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor={`qty-${index}`} className="text-xs">
+                        Quantity
+                      </Label>
+                      <Input
+                        id={`qty-${index}`}
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={MAX_LINE_QUANTITY}
+                        className="h-9"
+                        disabled={locked}
+                        aria-label={`Quantity of ${field.name}`}
+                        {...register(`items.${index}.quantity`, {
+                          validate: (value) => {
+                            const quantity = Number(value);
+
+                            return (
+                              (Number.isInteger(quantity) &&
+                                quantity >= 1 &&
+                                quantity <= MAX_LINE_QUANTITY) ||
+                              `1 to ${MAX_LINE_QUANTITY}`
+                            );
+                          },
+                        })}
+                      />
+                    </div>
+                  </div>
+
+                  {changed && original && (
+                    <p className="text-xs text-muted-foreground">
+                      Original {formatPrice(original.unitPrice)}
+                      {original.isGift ? " (gift)" : ""} ·{" "}
+                      {isGift
+                        ? "now 🎁 Gift"
+                        : Number(unitPrice) === 0
+                          ? "now free (৳0)"
+                          : Number(unitPrice) > original.unitPrice
+                            ? `+${formatPrice(Number(unitPrice) - original.unitPrice)}`
+                            : `−${formatPrice(original.unitPrice - Number(unitPrice))} off`}
+                    </p>
+                  )}
+
                   {errors.items?.[index]?.quantity?.message && (
                     <FieldError
                       message={errors.items[index]?.quantity?.message}
                     />
                   )}
-                </div>
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={MAX_LINE_QUANTITY}
-                  aria-label={`Quantity of ${field.name}`}
-                  className="h-9 w-20"
-                  {...register(`items.${index}.quantity`, {
-                    validate: (value) => {
-                      const quantity = Number(value);
-
-                      return (
-                        (Number.isInteger(quantity) &&
-                          quantity >= 1 &&
-                          quantity <= MAX_LINE_QUANTITY) ||
-                        `1 to ${MAX_LINE_QUANTITY}`
-                      );
-                    },
-                  })}
-                />
-                <button
-                  type="button"
-                  onClick={() => remove(index)}
-                  disabled={locked || fields.length <= 1}
-                  aria-label={`Remove ${field.name}`}
-                  title={
-                    fields.length <= 1
-                      ? "An order needs at least one item"
-                      : "Remove item"
-                  }
-                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
           <p className="text-xs text-muted-foreground">
             {locked
-              ? `Items, address and delivery charge are locked on a ${order.status} order. Payment and the note can still be updated.`
-              : "Changing a quantity or removing an item adjusts the stock for you."}
+              ? `Items, address, delivery and discount are locked on a ${order.status} order. Payment and the note can still be updated.`
+              : "Add products to the order, change prices, toggle gift, or adjust quantity. Stock is adjusted for you."}
           </p>
-        </fieldset>
+          <FieldError
+            message={
+              (errors.items as { message?: string } | undefined)?.message
+            }
+          />
+        </section>
 
         {/* ঠিকানা */}
         <fieldset disabled={locked} className="min-w-0 space-y-4">
@@ -488,6 +887,39 @@ const OrderForm = ({
               </Field>
             </fieldset>
 
+            <fieldset disabled={locked} className="min-w-0">
+              <Field
+                id="o-discount"
+                label="Discount (BDT)"
+                error={errors.discountTotal?.message}
+              >
+                <Input
+                  id="o-discount"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="any"
+                  placeholder="On the whole order (blank = none)"
+                  aria-invalid={!!errors.discountTotal}
+                  {...register("discountTotal", {
+                    validate: (value) => {
+                      if (value.trim() === "") return true;
+                      const num = Number(value);
+
+                      if (!Number.isFinite(num) || num < 0) {
+                        return "Enter a valid amount";
+                      }
+
+                      return (
+                        toCents(num) <= toCents(subtotal) ||
+                        "More than the items total"
+                      );
+                    },
+                  })}
+                />
+              </Field>
+            </fieldset>
+
             <Field id="o-payment-status" label="Payment status">
               <Controller
                 name="paymentStatus"
@@ -499,7 +931,6 @@ const OrderForm = ({
                       const next = value as AdminPaymentStatus;
                       field.onChange(next);
 
-                      // স্ট্যাটাস আর জমা টাকা সবসময় মিলে থাকে
                       if (next === "paid") {
                         setValue("paidAmount", String(total), {
                           shouldDirty: true,
@@ -578,12 +1009,10 @@ const OrderForm = ({
               <dt className="text-muted-foreground">Subtotal</dt>
               <dd className="tabular-nums">{formatPrice(subtotal)}</dd>
             </div>
-            {order.discountTotal > 0 && (
+            {discount > 0 && (
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Discount</dt>
-                <dd className="tabular-nums">
-                  -{formatPrice(order.discountTotal)}
-                </dd>
+                <dd className="tabular-nums">-{formatPrice(discount)}</dd>
               </div>
             )}
             <div className="flex justify-between">
@@ -698,7 +1127,7 @@ export const OrderEditSheet = ({ orderId, onClose }: OrderEditSheetProps) => {
     queryKey: orderDetailKey(orderId ?? ""),
     queryFn: () => getAdminOrderApi(orderId as string),
     enabled: !!orderId,
-    gcTime: 0, // প্রতিবার খুললে নতুন তথ্য (পুরনো updatedAt দিয়ে সেভ করা ঠেকায়)
+    gcTime: 0,
   });
 
   return (
